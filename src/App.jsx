@@ -8,13 +8,16 @@ import {
   CreditCard,
   CalendarDays,
   Database,
+  Lock,
+  AlertTriangle,
 } from 'lucide-react';
-import { api } from './api';
+import { api, getAuthToken, setAuthToken } from './api';
 import ToastStack from './components/Toast';
 import { ReceiptModal, ShiftPrintModal } from './components/ReceiptModal';
 import IssueCardModal from './components/IssueCardModal';
 import RechargeModal from './components/RechargeModal';
 import MemberDetailDrawer from './components/MemberDetailDrawer';
+import LoginPage from './components/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import CheckoutPage from './pages/CheckoutPage';
 import MembersPage from './pages/MembersPage';
@@ -22,15 +25,20 @@ import TransactionsPage from './pages/TransactionsPage';
 import SettingsPage from './pages/SettingsPage';
 
 const NAV_ITEMS = [
-  { key: 'dashboard', label: '营业工作台', desc: '今日营收、走势与前台提醒', icon: LayoutDashboard },
-  { key: 'checkout', label: '消费收银台', desc: '会员卡扣余额 / 扣次 / 散客收银', icon: Scissors },
-  { key: 'members', label: '会员与卡管理', desc: '顾客档案、办卡、挂失与退卡', icon: Users },
-  { key: 'transactions', label: '流水与交班', desc: '账单明细、CSV 导出与日结单', icon: ReceiptText },
-  { key: 'settings', label: '卡种与设置', desc: '卡方案模板、价目表与备份', icon: Settings },
+  { key: 'dashboard', label: '营业工作台', mobileLabel: '工作台', desc: '今日营收、走势与前台提醒', icon: LayoutDashboard },
+  { key: 'checkout', label: '消费收银台', mobileLabel: '收银', desc: '会员卡扣余额 / 扣次 / 散客收银', icon: Scissors },
+  { key: 'members', label: '会员与卡管理', mobileLabel: '会员', desc: '顾客档案、办卡、挂失与退卡', icon: Users },
+  { key: 'transactions', label: '流水与交班', mobileLabel: '流水', desc: '账单明细、CSV 导出与日结单', icon: ReceiptText },
+  { key: 'settings', label: '卡种与设置', mobileLabel: '设置', desc: '卡方案模板、密码安全与备份', icon: Settings },
 ];
 
 export default function App() {
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [authMeta, setAuthMeta] = useState({ storeName: '慕尚造型沙龙', isDefaultPassword: true });
+
   const [activePage, setActivePage] = useState('dashboard');
+  const [settingsInitialTab, setSettingsInitialTab] = useState('store');
   const [db, setDb] = useState(null);
   const [dashboard, setDashboard] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -60,14 +68,113 @@ export default function App() {
       setDb(stateData);
       setDashboard(dashData);
       setRefreshTick((t) => t + 1);
+      if (stateData?.store?.name) {
+        setAuthMeta((prev) => ({ ...prev, storeName: stateData.store.name }));
+        document.title = `${stateData.store.name} · 会员办卡与收银系统`;
+      }
     } catch (err) {
-      notify('error', `加载数据失败：${err.message}`);
+      if (err.message && !err.message.includes('登录')) {
+        notify('error', `加载数据失败：${err.message}`);
+      }
     }
   }, [notify]);
 
+  // Boot auth check
   useEffect(() => {
-    loadAll();
+    let active = true;
+    async function initAuth() {
+      try {
+        const status = await api.authStatus();
+        if (!active) return;
+        setAuthMeta(status);
+        if (status.storeName) {
+          document.title = `${status.storeName} · 会员办卡与收银系统`;
+        }
+        if (!getAuthToken()) {
+          setAuthenticated(false);
+          setCheckingAuth(false);
+          return;
+        }
+        await api.checkSession();
+        if (!active) return;
+        setAuthenticated(true);
+        setCheckingAuth(false);
+        await loadAll();
+      } catch {
+        if (!active) return;
+        setAuthToken('');
+        setAuthenticated(false);
+        setCheckingAuth(false);
+      }
+    }
+    initAuth();
+    return () => {
+      active = false;
+    };
   }, [loadAll]);
+
+  // Global 401 listener
+  useEffect(() => {
+    function handleUnauthorized() {
+      setAuthenticated(false);
+      setDb(null);
+      setDashboard(null);
+      setIssueModal({ open: false, existingMember: null });
+      setRechargeModal({ member: null, card: null });
+      setDetailMemberId(null);
+      setReceiptTx(null);
+      setShiftPrint(null);
+    }
+    window.addEventListener('salon:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('salon:unauthorized', handleUnauthorized);
+  }, []);
+
+  async function handleLoggedIn(res) {
+    setAuthenticated(true);
+    setCheckingAuth(false);
+    setActivePage('dashboard');
+    setSettingsInitialTab('store');
+    setAuthMeta((prev) => ({
+      ...prev,
+      storeName: res.storeName || prev.storeName,
+      isDefaultPassword: Boolean(res.isDefaultPassword),
+    }));
+    await loadAll();
+    notify('success', '管理员登录成功');
+  }
+
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } catch {
+      // ignore network errors on logout
+    } finally {
+      setAuthToken('');
+      setAuthenticated(false);
+      setActivePage('dashboard');
+      setSettingsInitialTab('store');
+      setDb(null);
+      setDashboard(null);
+      setIssueModal({ open: false, existingMember: null });
+      setRechargeModal({ member: null, card: null });
+      setDetailMemberId(null);
+      setReceiptTx(null);
+      setShiftPrint(null);
+      api.authStatus().then(setAuthMeta).catch(() => {});
+    }
+  }
+
+  function handleOpenSettingsSecurity() {
+    setSettingsInitialTab('security');
+    setActivePage('settings');
+  }
+
+  function handleSelectPage(key) {
+    if (key === 'settings' && activePage !== 'settings') {
+      setSettingsInitialTab('store');
+    }
+    setActivePage(key);
+  }
 
   const activeNav = NAV_ITEMS.find((n) => n.key === activePage) || NAV_ITEMS[0];
   const detailMember = db && detailMemberId ? db.members.find((m) => m.id === detailMemberId) || null : null;
@@ -88,6 +195,23 @@ export default function App() {
     weekday: 'long',
   });
 
+  if (checkingAuth) {
+    return (
+      <div className="login-shell">
+        <div style={{ color: '#e2b874', fontSize: 14, letterSpacing: '0.04em' }}>正在验证管理员登录状态...</div>
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <LoginPage
+        authMeta={authMeta}
+        onLoggedIn={handleLoggedIn}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       {/* Dark Obsidian Sidebar */}
@@ -97,7 +221,7 @@ export default function App() {
             <Scissors size={20} strokeWidth={2.2} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <div className="brand-title">{db?.store?.name || '慕尚造型沙龙'}</div>
+            <div className="brand-title">{db?.store?.name || authMeta.storeName}</div>
             <div className="brand-subtitle">会员办卡管理系统</div>
           </div>
         </div>
@@ -112,7 +236,7 @@ export default function App() {
                 key={item.key}
                 type="button"
                 className={`nav-item ${isActive ? 'active' : ''}`}
-                onClick={() => setActivePage(item.key)}
+                onClick={() => handleSelectPage(item.key)}
               >
                 <Icon size={17} />
                 <span>{item.label}</span>
@@ -132,9 +256,30 @@ export default function App() {
           >
             <CreditCard size={15} /> + 快速办理新卡
           </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, opacity: 0.8 }}>
-            <Database size={12} />
-            <span>本地文件自动保存 · 隐私安全</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, opacity: 0.78 }}>
+              <Database size={12} />
+              <span>本地加密保护</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              style={{
+                border: '1px solid rgba(255,255,255,0.14)',
+                background: 'rgba(255,255,255,0.05)',
+                color: '#d4d1df',
+                borderRadius: 8,
+                padding: '4px 8px',
+                fontSize: 11.5,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+              title="退出管理员登录"
+            >
+              <Lock size={11} /> 锁屏
+            </button>
           </div>
         </div>
       </aside>
@@ -162,7 +307,7 @@ export default function App() {
                 background: 'var(--bg-subtle)',
                 border: '1px solid var(--border)',
               }}
-              className="num"
+              className="num hide-on-mobile"
             >
               <CalendarDays size={14} color="var(--gold)" />
               <span>{todayFormatted}</span>
@@ -175,10 +320,37 @@ export default function App() {
             >
               <CreditCard size={14} /> 新客办卡
             </button>
+
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleLogout}
+              title="退出管理员登录"
+              aria-label="退出登录"
+            >
+              <Lock size={14} />
+              <span className="hide-on-mobile">退出</span>
+            </button>
           </div>
         </header>
 
         <main className="workspace">
+          {db?.isDefaultPassword && activePage !== 'settings' && (
+            <div className="security-banner no-print">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                <span>当前使用初始默认密码 <strong className="num">123456</strong>，建议尽快修改以保障顾客与营业数据安全。</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleOpenSettingsSecurity}
+              >
+                去修改密码 / 看手机访问二维码
+              </button>
+            </div>
+          )}
+
           {activePage === 'dashboard' && (
             <DashboardPage
               dashboard={dashboard}
@@ -230,10 +402,35 @@ export default function App() {
           )}
 
           {activePage === 'settings' && db && (
-            <SettingsPage db={db} onRefresh={loadAll} onNotify={notify} />
+            <SettingsPage
+              db={db}
+              initialTab={settingsInitialTab}
+              onRefresh={loadAll}
+              onNotify={notify}
+              onLogout={handleLogout}
+            />
           )}
         </main>
       </div>
+
+      {/* Fixed Mobile Bottom Tab Navigation */}
+      <nav className="mobile-nav no-print" aria-label="手机底部导航">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activePage === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className={`mobile-nav-item ${isActive ? 'active' : ''}`}
+              onClick={() => handleSelectPage(item.key)}
+            >
+              <Icon size={19} />
+              <span>{item.mobileLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Modals & Drawers */}
       {issueModal.open && db && (

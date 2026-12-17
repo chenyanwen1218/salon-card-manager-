@@ -1,8 +1,40 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'salon-db.json');
+
+export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return { salt, hash };
+}
+
+export function verifyPassword(password, salt, expectedHash) {
+  if (!salt || !expectedHash) return false;
+  const derived = crypto.scryptSync(String(password), salt, 64);
+  const expected = Buffer.from(expectedHash, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export function createDefaultAuth(password = '123456', isDefaultPassword = true) {
+  const { salt, hash } = hashPassword(password);
+  return {
+    username: '管理员',
+    salt,
+    passwordHash: hash,
+    isDefaultPassword,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function ensureAuthConfig(db) {
+  if (!db.auth || !db.auth.passwordHash || !db.auth.salt) {
+    db.auth = createDefaultAuth('123456', true);
+  }
+  return db.auth;
+}
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -172,7 +204,7 @@ export function createDefaultCatalog() {
   };
 }
 
-export function createEmptyDatabase(existingStore = null) {
+export function createEmptyDatabase(existingStore = null, existingAuth = null) {
   const defaults = createDefaultCatalog();
   if (existingStore) {
     defaults.store = { ...defaults.store, ...existingStore };
@@ -180,6 +212,7 @@ export function createEmptyDatabase(existingStore = null) {
   return {
     schemaVersion: 1,
     updatedAt: toLocalDateTime(),
+    auth: existingAuth ? { ...existingAuth } : createDefaultAuth('123456', true),
     ...defaults,
     members: [],
     transactions: [],
@@ -837,6 +870,7 @@ export function loadDatabase() {
 }
 
 export function saveDatabase(db) {
+  ensureAuthConfig(db);
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }

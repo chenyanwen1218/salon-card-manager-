@@ -438,7 +438,7 @@ export default function CheckoutPage({
                       该会员名下暂无可用会员卡（可能已挂失或已退卡），请办新卡或改用散客收银。
                     </div>
                   ) : (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(210px, 100%), 1fr))', gap: 10 }}>
                       {activeCards.map((c) => {
                         const active = selectedCard?.id === c.id;
                         return (
@@ -778,7 +778,7 @@ export default function CheckoutPage({
         ) && (
           <div>
             <label className="form-label">收款方式</label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(72px, 1fr))', gap: 6 }}>
               {PAYMENT_METHODS.map((pm) => (
                 <button
                   key={pm}

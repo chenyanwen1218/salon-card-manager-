@@ -1,6 +1,8 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   loadDatabase,
@@ -10,6 +12,9 @@ import {
   toLocalDateStr,
   toLocalDateTime,
   addDays,
+  verifyPassword,
+  hashPassword,
+  ensureAuthConfig,
 } from './db.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -17,9 +22,56 @@ const __dirname = path.dirname(__filename);
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
 
 const PORT = Number(process.env.PORT || 3001);
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || '0.0.0.0';
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 let db = loadDatabase();
+ensureAuthConfig(db);
+
+// In-memory active sessions: token -> { username, createdAt, lastActive }
+const sessions = new Map();
+
+function getLanUrls() {
+  const nets = os.networkInterfaces();
+  const urls = [];
+  for (const entries of Object.values(nets)) {
+    if (!Array.isArray(entries)) continue;
+    for (const info of entries) {
+      if (info.family === 'IPv4' && !info.internal && !info.address.startsWith('169.254.')) {
+        urls.push(`http://${info.address}:${PORT}`);
+      }
+    }
+  }
+  return Array.from(new Set(urls));
+}
+
+function getBearerToken(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) {
+    return auth.slice(7).trim();
+  }
+  return '';
+}
+
+function getValidSession(req) {
+  const token = getBearerToken(req);
+  if (!token) return null;
+  const sess = sessions.get(token);
+  if (!sess) return null;
+  if (Date.now() - sess.lastActive > SESSION_TTL_MS) {
+    sessions.delete(token);
+    return null;
+  }
+  sess.lastActive = Date.now();
+  return { token, session: sess };
+}
+
+function createSession(username) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const now = Date.now();
+  sessions.set(token, { username, createdAt: now, lastActive: now });
+  return token;
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -383,15 +435,107 @@ async function handleApi(req, res, urlObj) {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     });
     res.end();
     return;
   }
 
+  // Public auth endpoints
+  if (method === 'GET' && pathname === '/api/auth/status') {
+    return sendJson(res, 200, {
+      storeName: db.store?.name || '慕尚造型沙龙',
+      isDefaultPassword: Boolean(db.auth?.isDefaultPassword),
+      lanUrls: getLanUrls(),
+      localUrl: `http://127.0.0.1:${PORT}`,
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/login') {
+    const body = await readBody(req);
+    const password = String(body.password || '');
+    if (!password) {
+      return sendJson(res, 400, { error: '请输入管理员登录密码' });
+    }
+    if (!verifyPassword(password, db.auth.salt, db.auth.passwordHash)) {
+      return sendJson(res, 401, { error: '管理员密码错误，请重新输入' });
+    }
+    const token = createSession(db.auth.username || '管理员');
+    return sendJson(res, 200, {
+      token,
+      username: db.auth.username || '管理员',
+      isDefaultPassword: Boolean(db.auth.isDefaultPassword),
+      lanUrls: getLanUrls(),
+      localUrl: `http://127.0.0.1:${PORT}`,
+    });
+  }
+
+  // Auth gate for all remaining API routes
+  const activeAuth = getValidSession(req);
+  if (!activeAuth) {
+    return sendJson(res, 401, { error: '登录已过期或未登录，请输入管理员密码进入', code: 'UNAUTHORIZED' });
+  }
+
+  if (method === 'GET' && pathname === '/api/auth/session') {
+    return sendJson(res, 200, {
+      authenticated: true,
+      username: db.auth.username || '管理员',
+      isDefaultPassword: Boolean(db.auth.isDefaultPassword),
+      lanUrls: getLanUrls(),
+      localUrl: `http://127.0.0.1:${PORT}`,
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/logout') {
+    sessions.delete(activeAuth.token);
+    return sendJson(res, 200, { message: '已安全退出登录' });
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/change-password') {
+    const body = await readBody(req);
+    const oldPassword = String(body.oldPassword || '');
+    const newPassword = String(body.newPassword || '');
+    const confirmPassword = String(body.confirmPassword || '');
+    if (!oldPassword || !verifyPassword(oldPassword, db.auth.salt, db.auth.passwordHash)) {
+      return sendJson(res, 400, { error: '当前原密码不正确' });
+    }
+    if (newPassword.length < 4 || newPassword.length > 32) {
+      return sendJson(res, 400, { error: '新密码长度须在 4–32 位之间' });
+    }
+    if (newPassword !== confirmPassword) {
+      return sendJson(res, 400, { error: '两次输入的新密码不一致' });
+    }
+    if (oldPassword === newPassword) {
+      return sendJson(res, 400, { error: '新密码不能与原密码相同' });
+    }
+
+    const { salt, hash } = hashPassword(newPassword);
+    db.auth = {
+      ...db.auth,
+      salt,
+      passwordHash: hash,
+      isDefaultPassword: false,
+      updatedAt: new Date().toISOString(),
+    };
+    saveDatabase(db);
+
+    // Invalidate other sessions, keep current session active
+    for (const tok of sessions.keys()) {
+      if (tok !== activeAuth.token) sessions.delete(tok);
+    }
+
+    return sendJson(res, 200, { message: '管理员密码修改成功', isDefaultPassword: false });
+  }
+
   // 1. Full state
   if (method === 'GET' && pathname === '/api/state') {
-    return sendJson(res, 200, db);
+    const { auth: _omitAuth, ...safeState } = db;
+    return sendJson(res, 200, {
+      ...safeState,
+      isDefaultPassword: Boolean(db.auth?.isDefaultPassword),
+      lanUrls: getLanUrls(),
+      localUrl: `http://127.0.0.1:${PORT}`,
+    });
   }
 
   // 2. Dashboard analytics
@@ -1066,10 +1210,11 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, { services: db.services });
   }
 
-  // 14. Backup download
+  // 14. Backup download (exclude password credentials from portable backup)
   if (method === 'GET' && pathname === '/api/backup') {
     const date = toLocalDateStr();
-    const payload = JSON.stringify(db, null, 2);
+    const { auth: _omitAuth, ...exportable } = db;
+    const payload = JSON.stringify(exportable, null, 2);
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': `attachment; filename="salon-backup-${date}.json"`,
@@ -1078,35 +1223,43 @@ async function handleApi(req, res, urlObj) {
     return;
   }
 
-  // 15. Restore backup
+  // 15. Restore backup (preserve current admin password)
   if (method === 'POST' && pathname === '/api/restore') {
     const body = await readBody(req);
     if (!body || !Array.isArray(body.members) || !Array.isArray(body.transactions)) {
       return sendJson(res, 400, { error: '备份文件格式不正确，缺少 members 或 transactions 数据' });
     }
+    const currentAuth = db.auth;
     db = {
       ...createEmptyDatabase(),
       ...body,
+      auth: currentAuth,
       updatedAt: toLocalDateTime(),
     };
     saveDatabase(db);
-    return sendJson(res, 200, { message: '数据恢复成功', db });
+    return sendJson(res, 200, { message: '数据恢复成功' });
   }
 
-  // 16. Reset demo or clear customer/tx data
+  // 16. Reset demo or clear customer/tx data (preserve admin password)
   if (method === 'POST' && pathname === '/api/reset-data') {
     const body = await readBody(req);
+    const currentAuth = db.auth;
     if (body.mode === 'demo') {
       const keepStore = body.keepStore ? db.store : null;
       db = createSeedDatabase();
       if (keepStore) db.store = keepStore;
+      db.auth = currentAuth;
     } else if (body.mode === 'empty') {
-      db = createEmptyDatabase(db.store);
+      db = createEmptyDatabase(db.store, currentAuth);
     } else {
       return sendJson(res, 400, { error: 'mode 必须为 demo 或 empty' });
     }
     saveDatabase(db);
-    return sendJson(res, 200, { message: body.mode === 'demo' ? '已恢复演示数据' : '已清空顾客与流水数据', db });
+    const { auth: _omitAuth, ...safeState } = db;
+    return sendJson(res, 200, {
+      message: body.mode === 'demo' ? '已恢复演示数据' : '已清空顾客与流水数据',
+      db: safeState,
+    });
   }
 
   return sendJson(res, 404, { error: '接口不存在' });
@@ -1146,7 +1299,11 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
+  const lanUrls = getLanUrls();
   console.log(`\n  ✂️  理发店顾客办卡管理系统后端已启动`);
-  console.log(`  ➤  地址: http://${HOST}:${PORT}`);
+  console.log(`  ➤  本机访问: http://127.0.0.1:${PORT}`);
+  if (lanUrls.length > 0) {
+    lanUrls.forEach((u) => console.log(`  ➤  手机局域网访问（同一 Wi-Fi）: ${u}`));
+  }
   console.log(`  ➤  数据文件: data/salon-db.json\n`);
 });

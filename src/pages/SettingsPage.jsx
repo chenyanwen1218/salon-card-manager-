@@ -1,24 +1,104 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import QRCode from 'qrcode';
 import {
   Store,
   CreditCard,
   Scissors,
   Database,
+  ShieldCheck,
+  Smartphone,
   Plus,
   Trash2,
   Download,
   Upload,
   RotateCcw,
   Save,
+  Copy,
+  Check,
+  LogOut,
+  KeyRound,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from '../api';
 import { formatMoney, formatDiscount, cardTypeLabel } from '../utils/format';
 
-export default function SettingsPage({ db, onRefresh, onNotify }) {
-  const [tab, setTab] = useState('store');
+export default function SettingsPage({ db, initialTab = 'store', onRefresh, onNotify, onLogout }) {
+  const [tab, setTab] = useState(initialTab);
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
   const [storeForm, setStoreForm] = useState({ ...db.store });
   const [newBarber, setNewBarber] = useState('');
   const [savingStore, setSavingStore] = useState(false);
+
+  // Admin password form
+  const [pwdForm, setPwdForm] = useState({ oldPassword: '', newPassword: '', confirmPassword: '' });
+  const [savingPwd, setSavingPwd] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const lanUrls = db.lanUrls || [];
+  const mobileUrl = lanUrls[0] || db.localUrl || window.location.origin;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (mobileUrl) {
+      QRCode.toDataURL(mobileUrl, {
+        width: 180,
+        margin: 1,
+        color: { dark: '#141418', light: '#ffffff' },
+      })
+        .then((url) => {
+          if (!cancelled) setQrDataUrl(url);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [mobileUrl]);
+
+  async function handleCopyMobileUrl() {
+    try {
+      await navigator.clipboard.writeText(mobileUrl);
+      setCopiedUrl(true);
+      onNotify('success', '手机访问地址已复制到剪贴板');
+      setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      onNotify('info', `请手动输入：${mobileUrl}`);
+    }
+  }
+
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    if (pwdForm.newPassword.length < 4) {
+      return onNotify('error', '新密码长度至少 4 位');
+    }
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      return onNotify('error', '两次输入的新密码不一致');
+    }
+    setSavingPwd(true);
+    try {
+      await api.changePassword(pwdForm);
+      onNotify('success', '管理员密码已更新');
+      setPwdForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
+      onRefresh();
+    } catch (err) {
+      onNotify('error', err.message);
+    } finally {
+      setSavingPwd(false);
+    }
+  }
+
+  async function handleDownloadBackup() {
+    try {
+      await api.downloadBackup();
+      onNotify('success', '已下载完整数据备份');
+    } catch (err) {
+      onNotify('error', err.message);
+    }
+  }
 
   // New Card Template state
   const [tplForm, setTplForm] = useState({
@@ -182,6 +262,7 @@ export default function SettingsPage({ db, onRefresh, onNotify }) {
 
   const tabs = [
     { key: 'store', label: '门店与小票设置', icon: Store },
+    { key: 'security', label: '管理员与手机访问', icon: ShieldCheck },
     { key: 'templates', label: '会员卡方案模板', icon: CreditCard },
     { key: 'services', label: '服务项目价目表', icon: Scissors },
     { key: 'data', label: '数据备份与恢复', icon: Database },
@@ -306,6 +387,182 @@ export default function SettingsPage({ db, onRefresh, onNotify }) {
             </button>
           </div>
         </form>
+      )}
+
+      {tab === 'security' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 18 }}>
+          {/* Admin Password Card */}
+          <form className="card card-pad" onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  background: 'var(--gold-soft)',
+                  color: 'var(--gold)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <KeyRound size={18} />
+              </div>
+              <div>
+                <h3 className="card-title">修改管理员登录密码</h3>
+                <p className="card-desc">所有顾客余额、手机号与退卡设置均需登录后查看</p>
+              </div>
+            </div>
+
+            {db.isDefaultPassword && (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: 'var(--status-warn-bg)',
+                  color: 'var(--status-warn)',
+                  fontSize: 12.5,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+                <span>当前仍在使用初始默认密码 <strong>123456</strong>，建议立即修改。</span>
+              </div>
+            )}
+
+            <div>
+              <label className="form-label">当前原密码</label>
+              <input
+                type="password"
+                className="input"
+                placeholder="输入当前管理员密码"
+                value={pwdForm.oldPassword}
+                onChange={(e) => setPwdForm({ ...pwdForm, oldPassword: e.target.value })}
+                autoComplete="current-password"
+                required
+              />
+            </div>
+            <div className="form-grid-2">
+              <div>
+                <label className="form-label">新密码（4–32 位）</label>
+                <input
+                  type="password"
+                  className="input"
+                  placeholder="输入新密码"
+                  value={pwdForm.newPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+              <div>
+                <label className="form-label">确认新密码</label>
+                <input
+                  type="password"
+                  className="input"
+                  placeholder="再次输入新密码"
+                  value={pwdForm.confirmPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })}
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 4 }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
+                <LogOut size={14} /> 退出并锁屏
+              </button>
+              <button type="submit" className="btn btn-gold" disabled={savingPwd}>
+                <Save size={15} /> {savingPwd ? '保存中...' : '确认修改密码'}
+              </button>
+            </div>
+          </form>
+
+          {/* Mobile LAN Access Card */}
+          <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  background: 'var(--gold-soft)',
+                  color: 'var(--gold)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Smartphone size={18} />
+              </div>
+              <div>
+                <h3 className="card-title">手机端打开方式（局域网免安装）</h3>
+                <p className="card-desc">让手机和收银电脑连同一个 Wi-Fi，扫码或输网址即可办卡收银</p>
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 16,
+                padding: 14,
+                borderRadius: 14,
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--border)',
+                flexWrap: 'wrap',
+              }}
+            >
+              {qrDataUrl && (
+                <div
+                  style={{
+                    padding: 8,
+                    borderRadius: 12,
+                    background: '#ffffff',
+                    border: '1px solid var(--border)',
+                    boxShadow: 'var(--shadow-sm)',
+                    flexShrink: 0,
+                  }}
+                >
+                  <img src={qrDataUrl} alt="手机扫码访问二维码" width={132} height={132} style={{ display: 'block' }} />
+                </div>
+              )}
+              <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+                <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>推荐手机访问网址（连接同一 Wi-Fi）</div>
+                <div
+                  className="num"
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 700,
+                    color: 'var(--gold)',
+                    marginTop: 4,
+                    wordBreak: 'break-all',
+                  }}
+                >
+                  {mobileUrl}
+                </div>
+                {lanUrls.length > 1 && (
+                  <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-secondary)' }}>
+                    其他网卡地址：{lanUrls.slice(1).join(' / ')}
+                  </div>
+                )}
+                <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={handleCopyMobileUrl}>
+                    {copiedUrl ? <Check size={14} color="var(--status-good)" /> : <Copy size={14} />}
+                    {copiedUrl ? '已复制' : '复制手机网址'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', lineHeight: 1.65 }}>
+              提示：首次用手机连接时，如果手机打不开，请确认手机与电脑连着同一个路由器 Wi-Fi，并且允许 Node.js 通过 Windows 防火墙。所有数据依然统一保存在收银电脑本地。
+            </div>
+          </div>
+        </div>
       )}
 
       {tab === 'templates' && (
@@ -661,7 +918,7 @@ export default function SettingsPage({ db, onRefresh, onNotify }) {
       )}
 
       {tab === 'data' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 18 }}>
           <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h3 className="card-title">本地数据备份与恢复</h3>
             <p style={{ fontSize: 13, color: 'var(--ink-secondary)', margin: 0, lineHeight: 1.6 }}>
@@ -674,9 +931,9 @@ export default function SettingsPage({ db, onRefresh, onNotify }) {
               <strong className="num"> {db.transactions.length}</strong> 条历史流水。
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
-              <a href="/api/backup" className="btn btn-primary" download>
+              <button type="button" className="btn btn-primary" onClick={handleDownloadBackup}>
                 <Download size={15} /> 下载完整数据备份 (JSON)
-              </a>
+              </button>
               <button
                 type="button"
                 className="btn btn-secondary"

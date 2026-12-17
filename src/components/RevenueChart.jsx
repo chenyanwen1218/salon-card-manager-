@@ -43,14 +43,14 @@ export function Revenue7DayChart({ data }) {
           <h3 className="card-title">近 7 日营收走势</h3>
           <p className="card-desc">含办卡、充值、现付消费与散客实收，及储值卡扣消耗</p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 12, color: 'var(--ink-secondary)' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ width: 10, height: 10, borderRadius: 3, background: '#a6722b', display: 'inline-block' }} />
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+              <span style={{ width: 10, height: 10, borderRadius: 3, background: '#a6722b', display: 'inline-block', flexShrink: 0 }} />
               实收营收
             </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ width: 10, height: 10, borderRadius: 3, background: '#257de0', display: 'inline-block' }} />
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+              <span style={{ width: 10, height: 10, borderRadius: 3, background: '#257de0', display: 'inline-block', flexShrink: 0 }} />
               储值卡扣减
             </span>
           </div>
