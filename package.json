@@ -1,0 +1,22 @@
+{
+  "name": "salon-card-manager",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "理发店顾客办卡与会员收银管理系统",
+  "scripts": {
+    "dev": "node server/index.mjs --dev",
+    "build": "vite build",
+    "start": "node server/index.mjs",
+    "preview": "node server/index.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.4.1",
+    "vite": "^6.3.5"
+  }
+}
