@@ -21,7 +21,7 @@ export function ReceiptModal({ transaction, store, onClose }) {
           <div className="receipt-paper">
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: '0.06em' }}>
-                {store?.name || '慕尚造型沙龙'}
+                {store?.name || '青木造型'}
               </div>
               {store?.address && <div style={{ fontSize: 11, color: '#444', marginTop: 3 }}>{store.address}</div>}
               {store?.phone && <div style={{ fontSize: 11, color: '#444' }}>服务热线：{store.phone}</div>}
@@ -176,7 +176,7 @@ export function ShiftPrintModal({ dateLabel, summary, transactions, store, onClo
         </div>
         <div className="modal-body">
           <div style={{ textAlign: 'center', marginBottom: 16 }}>
-            <div style={{ fontSize: 18, fontWeight: 800 }}>{store?.name || '慕尚造型沙龙'} · 营业日结汇总单</div>
+            <div style={{ fontSize: 18, fontWeight: 800 }}>{store?.name || '青木造型'} · 营业日结汇总单</div>
             <div className="num" style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 4 }}>
               统计区间：{dateLabel} · 打印时间：{new Date().toLocaleString('zh-CN')}
             </div>

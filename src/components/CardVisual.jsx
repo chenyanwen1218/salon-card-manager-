@@ -2,7 +2,7 @@ import React from 'react';
 import { Lock, AlertTriangle, Sparkles } from 'lucide-react';
 import { formatDiscount, cardStatusLabel } from '../utils/format';
 
-export default function CardVisual({ card, storeName = '慕尚造型沙龙', compact = false }) {
+export default function CardVisual({ card, storeName = '青木造型', compact = false }) {
   let themeClass = 'vip-card-stored';
   if (card.status === 'closed') {
     themeClass = 'vip-card-closed';

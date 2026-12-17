@@ -444,7 +444,7 @@ async function handleApi(req, res, urlObj) {
   // Public auth endpoints
   if (method === 'GET' && pathname === '/api/auth/status') {
     return sendJson(res, 200, {
-      storeName: db.store?.name || '慕尚造型沙龙',
+      storeName: db.store?.name || '青木造型',
       isDefaultPassword: Boolean(db.auth?.isDefaultPassword),
       lanUrls: getLanUrls(),
       localUrl: `http://127.0.0.1:${PORT}`,

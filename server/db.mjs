@@ -65,7 +65,7 @@ function daysAgoDate(daysAgo, hour = 11, minute = 20) {
 export function createDefaultCatalog() {
   return {
     store: {
-      name: '慕尚造型沙龙',
+      name: '青木造型',
       phone: '021-62889520',
       address: '静安区南京西路 1266 号 2F-208',
       receiptFooter: '请妥善保留小票 · 储值余额与次卡次数如有疑问请当场核对 · 感谢您的光临',

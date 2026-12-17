@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title 理发店顾客办卡管理系统
+title 青木造型 · 顾客办卡管理系统
 
 cd /d "%~dp0"
 
@@ -14,7 +14,7 @@ if not exist "dist\index.html" (
   )
 )
 
-echo 正在启动理发店顾客办卡管理系统...
+echo 正在启动青木造型顾客办卡管理系统...
 start "" "http://127.0.0.1:3001"
 node server\index.mjs
 pause

@@ -11,7 +11,7 @@ import {
   Lock,
   AlertTriangle,
 } from 'lucide-react';
-import { api, getAuthToken, setAuthToken } from './api';
+import { api, getAuthToken, setAuthToken, isStaticDemoMode } from './api';
 import ToastStack from './components/Toast';
 import { ReceiptModal, ShiftPrintModal } from './components/ReceiptModal';
 import IssueCardModal from './components/IssueCardModal';
@@ -35,7 +35,7 @@ const NAV_ITEMS = [
 export default function App() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
-  const [authMeta, setAuthMeta] = useState({ storeName: '慕尚造型沙龙', isDefaultPassword: true });
+  const [authMeta, setAuthMeta] = useState({ storeName: '青木造型', isDefaultPassword: true });
 
   const [activePage, setActivePage] = useState('dashboard');
   const [settingsInitialTab, setSettingsInitialTab] = useState('store');
@@ -71,6 +71,8 @@ export default function App() {
       if (stateData?.store?.name) {
         setAuthMeta((prev) => ({ ...prev, storeName: stateData.store.name }));
         document.title = `${stateData.store.name} · 会员办卡与收银系统`;
+      } else {
+        document.title = '青木造型 · 会员办卡与收银系统';
       }
     } catch (err) {
       if (err.message && !err.message.includes('登录')) {
@@ -335,6 +337,21 @@ export default function App() {
         </header>
 
         <main className="workspace">
+          {isStaticDemoMode() && (
+            <div
+              className="security-banner no-print"
+              style={{
+                background: '#eff6ff',
+                borderColor: 'rgba(37, 99, 235, 0.22)',
+                color: '#1d4ed8',
+              }}
+            >
+              <span>
+                <strong>GitHub Pages 在线演示版</strong>：当前为网页体验环境（数据仅存当前浏览器）。正式门店营业请在收银电脑运行本地启动版。
+              </span>
+            </div>
+          )}
+
           {db?.isDefaultPassword && activePage !== 'settings' && (
             <div className="security-banner no-print">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

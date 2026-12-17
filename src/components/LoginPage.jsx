@@ -8,7 +8,7 @@ export default function LoginPage({ authMeta, onLoggedIn }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const storeName = authMeta?.storeName || '慕尚造型沙龙';
+  const storeName = authMeta?.storeName || '青木造型';
 
   async function handleSubmit(e) {
     e.preventDefault();
