@@ -79,7 +79,9 @@ export default function App() {
   }, [data.storeName]);
 
   useEffect(() => {
+    const inAndroidApp = Boolean(window.AndroidBackup);
     const standalone =
+      inAndroidApp ||
       window.matchMedia('(display-mode: standalone)').matches ||
       window.navigator.standalone === true;
     setIsStandalone(standalone);
@@ -91,6 +93,32 @@ export default function App() {
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
+
+  // Support Android hardware back button inside APK
+  useEffect(() => {
+    window.__aomuBackHandler = () => {
+      if (addOpen) {
+        setAddOpen(false);
+        return true;
+      }
+      if (rechargeTarget) {
+        setRechargeTarget(null);
+        return true;
+      }
+      if (detailId) {
+        setDetailId(null);
+        return true;
+      }
+      if (tab !== 'members') {
+        setTab('members');
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete window.__aomuBackHandler;
+    };
+  }, [addOpen, rechargeTarget, detailId, tab]);
 
   function showToast(text, { error = false, undoLogId = null } = {}) {
     clearTimeout(toastTimer.current);
@@ -585,10 +613,16 @@ export default function App() {
             <div className="panel">
               <h3 className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <Smartphone size={18} color="var(--gold)" />
-                {isStandalone ? '已安装为手机桌面 App' : '安装到手机桌面（离线也能用）'}
+                {window.AndroidBackup
+                  ? '安卓独立 App 运行中'
+                  : isStandalone
+                  ? '已安装为手机桌面 App'
+                  : '安装到手机桌面（离线也能用）'}
               </h3>
               <p className="panel-desc">
-                {isStandalone
+                {window.AndroidBackup
+                  ? '你正在使用青木造型安卓离线版 App，所有顾客充值与剪发记录直接保存在本机手机，无需联网即可使用。'
+                  : isStandalone
                   ? '你正在以独立 App 模式使用，所有顾客充值与剪发记录都直接保存在本机手机中，断网也能打开。'
                   : '添加到手机桌面后，图标和普通 App 一样点开即用，所有数据直接保存在本机手机，无需登录服务器。'}
               </p>

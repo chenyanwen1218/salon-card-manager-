@@ -367,11 +367,17 @@ export function updateSettings(state, { storeName, passcode }) {
 
 export function exportBackupFile(state) {
   const date = todayStr();
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const filename = `${state.storeName || '青木造型'}-次卡备份-${date}.json`;
+  const jsonText = JSON.stringify(state, null, 2);
+  if (typeof window !== 'undefined' && window.AndroidBackup && typeof window.AndroidBackup.saveJson === 'function') {
+    window.AndroidBackup.saveJson(filename, jsonText);
+    return;
+  }
+  const blob = new Blob([jsonText], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${state.storeName || '青木造型'}-次卡备份-${date}.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

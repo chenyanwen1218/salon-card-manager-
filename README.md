@@ -7,11 +7,15 @@
 - **可安装成手机 App**：支持添加到 iPhone / 安卓手机桌面，安装后离线也能直接打开使用。
 - **在线体验 / 安装地址**：https://chenyanwen1218.github.io/salon-card-manager-/
 
+## 安卓 APK 安装包（完全离线）
+
+- **直接下载安装**：https://github.com/chenyanwen1218/salon-card-manager-/releases/download/apk-latest/aomu-haircut.apk
+- **手机网页 / PWA 在线版**：https://chenyanwen1218.github.io/salon-card-manager-/
+
 ## 在手机上安装成 App
 
-1. 用手机浏览器（Safari / Chrome / Edge / 华为小米浏览器）打开 https://chenyanwen1218.github.io/salon-card-manager-/
-2. 点击底部或右上角菜单 → 选择 **「添加到主屏幕」 / 「安装应用」**。
-3. 在「设置」页点击 **「清空示例数据，正式启用」**，即可开始记录真实顾客。
+1. **安卓手机**：直接点击上方链接下载 `aomu-haircut.apk` 安装到手机桌面（首次安装如系统提示「允许安装未知来源应用」，按提示允许即可）。
+2. **苹果 iPhone（不支持 apk）**：用 Safari 打开 https://chenyanwen1218.github.io/salon-card-manager-/ → 点底部「分享」→ 选择 **「添加到主屏幕」**。
 
 ## 本地运行
 
